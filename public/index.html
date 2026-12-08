@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LinguaPrep – Infinite Language Practice</title>
+<style>
+:root{--bg:#f7f7f7;--card:#fff;--text:#2b2b2b;--muted:#6b6b6b;--line:#e2e2e2;--green:#58a700;--gd:#3f7a00;--blue:#1c7fd6;--red:#d33;--sel:#ddf4ff}
+@media(prefers-color-scheme:dark){:root{--bg:#131f24;--card:#1f2c33;--text:#eee;--muted:#9fb0b8;--line:#37464f;--sel:#14394d;--green:#7ac70c;--gd:#58a700}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;line-height:1.5;padding-top:env(safe-area-inset-top,0)}
+header,main{max-width:780px;margin:0 auto;padding:14px 16px}header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:22px;color:var(--green);cursor:pointer}select,input,textarea{font:inherit;color:var(--text);background:var(--card);border:2px solid var(--line);border-radius:10px;padding:6px 10px}
+textarea{width:100%;min-height:180px}h1{margin:8px 0 4px}.sub{color:var(--muted);margin:0 0 16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px}
+.t{cursor:pointer}.t:hover{border-color:var(--blue)}.card h3{margin:0 0 4px}.card p{margin:0;color:var(--muted);font-size:14px}
+.btn{background:var(--green);color:#fff;border:0;border-bottom:4px solid var(--gd);border-radius:14px;padding:12px 22px;font-weight:700;cursor:pointer;text-transform:uppercase}.btn:disabled{background:var(--line);border-color:var(--line);color:var(--muted)}.btn.g{background:none;color:var(--blue);border:2px solid var(--line)}
+.bar{height:12px;background:var(--line);border-radius:9px;overflow:hidden;margin:8px 0 18px}.bar div{height:100%;background:var(--green)}
+.words{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.w{padding:10px 16px;border:2px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;font-size:18px}.w.on{border-color:var(--blue);background:var(--sel)}.w.ok{border-color:var(--green)}.w.bad{border-color:var(--red)}
+.ps{font-size:19px;line-height:2.2}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}.fb{margin-top:14px;padding:12px;border-radius:12px;background:var(--sel)}.big{font-size:52px;font-weight:800;color:var(--green)}.top{display:flex;justify-content:space-between;color:var(--muted);font-size:14px}
+</style></head><body>
+<header><span class="logo" onclick="home()">LinguaPrep</span><span><select id="lang"></select> <select id="lv"></select></span></header>
+<main id="app"></main>
+<script>
+const LANGS={English:'en-US',Spanish:'es-ES',French:'fr-FR',German:'de-DE',Italian:'it-IT',Portuguese:'pt-PT',Hindi:'hi-IN',Urdu:'ur-PK',Arabic:'ar-SA',Japanese:'ja-JP',Korean:'ko-KR',Chinese:'zh-CN',Russian:'ru-RU',Turkish:'tr-TR'};
+const LV=['A1','A2','B1','B2','C1','C2'];
+const T={select:['Read and Select','Pick every real word.',3],fill:['Fill in the Blanks','Complete the missing letters.',5],listen:['Listen and Type','Type what you hear.',4],read:['Read Aloud','Read the sentence aloud.',3],write:['Write','5-minute task, AI-graded.',1],speak:['Speak','60-second task, AI-graded.',1]};
+let P={lang:'English',lv:2,xp:0,seen:[]};try{P={...P,...JSON.parse(localStorage.getItem('lp'))}}catch(e){}
+const save=()=>{try{localStorage.setItem('lp',JSON.stringify(P))}catch(e){}};
+const app=document.getElementById('app'),$=id=>document.getElementById(id);
+function sync(){$('lang').innerHTML=Object.keys(LANGS).map(l=>`<option ${l==P.lang?'selected':''}>${l}</option>`).join('');$('lv').innerHTML=LV.map((l,i)=>`<option value="${i}" ${i==P.lv?'selected':''}>${l}</option>`).join('')}
+$('lang').onchange=e=>{P.lang=e.target.value;save()};$('lv').onchange=e=>{P.lv=+e.target.value;save()};sync();
+const post=(u,b)=>fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Server error');return d});
+const key=q=>q.text||q.prompt||(q.real||[]).join()||q.stem+q.ans;
+async function getQ(type){for(let i=0;i<3;i++){const q=await post('/api/question',{lang:P.lang,type,level:LV[P.lv],seen:P.seen});if(!P.seen.includes(key(q))){P.seen.push(key(q));P.seen=P.seen.slice(-300);save();return q}}throw new Error('No new question available, try again.')}
+const shuffle=a=>[...a].sort(()=>Math.random()-.5);
+const cjk=s=>/[\u3040-\u9fff\uac00-\ud7af]/.test(s);
+const norm=s=>{s=String(s).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}' ]/gu,'');return cjk(s)?[...s.replace(/\s/g,'')]:s.split(/\s+/).filter(Boolean)};
+let S={};
+function stop(){clearInterval(S.timer);try{speechSynthesis.cancel();S.r&&S.r.abort()}catch(e){}}
+function home(){stop();app.innerHTML=`<h1>Practice any language</h1><p class="sub">Every question is generated fresh, so you never see the same one twice. ${P.xp} XP</p><div class="grid">${Object.entries(T).map(([k,t])=>`<div class="card t" onclick="start('${k}')"><h3>${t[0]}</h3><p>${t[1]}</p></div>`).join('')}<div class="card t" onclick="start('mock')"><h3>Full Mock Test</h3><p>All six types with a level estimate.</p></div></div>`}
+function start(k){stop();S={plan:k=='mock'?'select,select,fill,fill,fill,listen,listen,read,read,write,speak'.split(','):Array(T[k][2]).fill(k),i:0,res:{}};nextQ()}
+async function nextQ(){
+ if(S.i>=S.plan.length)return done();
+ const type=S.plan[S.i],pre=S.pre;S.pre=null;
+ app.innerHTML=`<div class="bar"><div style="width:${S.i/S.plan.length*100}%"></div></div><p class="sub">Generating a fresh question…</p>`;
+ try{S.q=await(pre&&pre.type==type?pre.p:getQ(type))}catch(e){app.innerHTML=`<p>${e.message}</p><button class="btn" onclick="nextQ()">Retry</button>`;return}
+ S.answered=false;S.txt='';show();
+ const nt=S.plan[S.i+1];if(nt){const p=getQ(nt);p.catch(()=>{});S.pre={type:nt,p}}
+}
+function show(){
+ const q=S.q,t=q.type,h=`<div class="top"><span>${T[t][0]} · ${P.lang}</span><span id="tm"></span></div><div class="bar"><div style="width:${S.i/S.plan.length*100}%"></div></div>`,go=l=>`<div id="fb"></div><div class="row"><button class="btn" id="go" onclick="check()" ${/read|speak/.test(t)?'disabled':''}>${l}</button></div>`;
+ clearInterval(S.timer);
+ if(t=='select'){S.words=shuffle([...q.real,...q.fake]);S.sel=new Set();app.innerHTML=h+`<h2>Select the real words</h2><div class="words">${S.words.map((w,i)=>`<div class="w" id="w${i}" onclick="pick(${i})">${w}</div>`).join('')}</div>`+go('Check')}
+ if(t=='fill')app.innerHTML=h+`<h2>Complete the word</h2><div class="ps">${q.pre} <b>${q.stem}</b><input id="a" size="8" autocomplete="off" onkeydown="event.key=='Enter'&&check()"> ${q.post}</div>`+go('Check');
+ if(t=='listen'){app.innerHTML=h+`<h2>Type what you hear</h2><div class="row"><button class="btn g" onclick="say(.95)">▶ Play</button><button class="btn g" onclick="say(.65)">Slow</button></div><div class="row"><input id="a" style="width:100%" autocomplete="off" onkeydown="event.key=='Enter'&&check()"></div>`+go('Check');setTimeout(()=>say(.95),300)}
+ if(t=='read')app.innerHTML=h+`<h2>Read aloud</h2><div class="ps">${q.text}</div><div class="row"><button class="btn" id="mic" onclick="rec()">🎤 Start</button></div><p class="sub" id="tr"></p>`+go('Check');
+ if(t=='speak'){S.left=60;app.innerHTML=h+`<h2>${q.prompt}</h2><div class="row"><button class="btn" id="mic" onclick="rec()">🎤 Start</button></div><p class="sub" id="tr"></p>`+go('Submit');tick()}
+ if(t=='write'){S.left=300;app.innerHTML=h+`<h2>${q.prompt}</h2><textarea id="a"></textarea>`+go('Submit');S.timer=setInterval(()=>{S.left--;tick();S.left<=0&&check()},1000);tick()}
+ const a=$('a');a&&a.focus()
+}
+function tick(){const e=$('tm');if(e)e.textContent=Math.floor(S.left/60)+':'+String(S.left%60).padStart(2,'0')}
+function pick(i){if(S.answered)return;S.sel.has(i)?S.sel.delete(i):S.sel.add(i);S.words.forEach((_,j)=>$('w'+j).classList.toggle('on',S.sel.has(j)))}
+function say(r){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(S.q.text);u.lang=LANGS[P.lang];u.rate=r;speechSynthesis.speak(u)}catch(e){alert('Speech not supported here.')}}
+function rec(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert('Speech recognition needs Chrome, Edge or Safari.');
+ if(S.r)return S.r.stop();
+ const r=new SR();r.lang=LANGS[P.lang];r.interimResults=true;r.continuous=S.q.type=='speak';S.txt='';S.t0=Date.now();
+ r.onresult=e=>{S.txt=[...e.results].map(x=>x[0].transcript).join(' ');$('tr').textContent=S.txt};
+ r.onerror=()=>{$('tr').textContent='Microphone blocked. Allow access and retry.'};
+ r.onend=()=>{clearInterval(S.timer);S.dur=(Date.now()-S.t0)/1000;S.r=null;$('mic').textContent='🎤 Record again';$('go').disabled=false};
+ r.start();S.r=r;$('mic').textContent='⏹ Stop';
+ if(S.q.type=='speak'){S.left=60;S.timer=setInterval(()=>{S.left--;tick();S.left<=0&&S.r&&S.r.stop()},1000)}
+}
+async function check(){
+ if(S.answered){S.i++;return nextQ()}
+ S.answered=true;clearInterval(S.timer);
+ const q=S.q,t=q.type,a=$('a')?$('a').value:'',go=$('go'),fb=$('fb');let sc=0,msg='';go.disabled=true;
+ if(t=='select'){let ok=0;S.words.forEach((w,i)=>{const re=q.real.includes(w),on=S.sel.has(i);re==on&&ok++;const e=$('w'+i);e.classList.remove('on');re?e.classList.add('ok'):on&&e.classList.add('bad')});sc=ok/S.words.length*100;msg=`${ok} of ${S.words.length} correct. Green = real words.`}
+ if(t=='fill'){sc=a.trim().toLowerCase()==q.ans.toLowerCase()?100:0;msg=sc?'Correct!':`The word is “${q.stem+q.ans}”.`}
+ if(t=='listen'||t=='read'){const want=norm(q.text),got=norm(t=='listen'?a:S.txt);const ok=want.filter((w,i)=>t=='listen'?got[i]==w:got.includes(w)).length;sc=ok/want.length*100;msg=`${Math.round(sc)}% matched. Answer: ${q.text}`}
+ if(t=='write'||t=='speak'){
+  const ans=t=='write'?a:S.txt;
+  if(norm(ans).length<5)msg='Response too short to grade.';
+  else{fb.innerHTML='<div class="fb">Grading…</div>';try{const g=await post('/api/grade',{lang:P.lang,type:t,level:LV[P.lv],prompt:q.prompt,answer:ans});sc=g.overall;msg=`Grammar ${g.grammar} · Vocabulary ${g.vocabulary} · Coherence ${g.coherence} · Task ${g.task}<br>${g.feedback}<br><i>${g.corrected}</i>`}catch(e){msg='Grading failed: '+e.message}}
+ }
+ (S.res[t]=S.res[t]||[]).push(Math.round(sc));
+ fb.innerHTML=`<div class="fb">${msg}</div>`;go.textContent='Continue';go.disabled=false;
+}
+function done(){
+ const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length),all=avg(Object.values(S.res).flat());
+ P.xp+=Math.round(all/2);P.lv=Math.max(0,Math.min(5,P.lv+(all>=80?1:all<45?-1:0)));save();sync();
+ app.innerHTML=`<div class="card" style="text-align:center"><h2>Session complete</h2><div class="big">${all}%</div><p class="sub">${all>=80?'Great work. Level up!':all<45?'Keep practising. We made it easier.':'Solid. Keep going.'} Level: ${LV[P.lv]} · ${P.xp} XP</p><div style="text-align:left">${Object.entries(S.res).map(([k,v])=>`<div class="top"><span>${T[k][0]}</span><span>${avg(v)}%</span></div><div class="bar"><div style="width:${avg(v)}%"></div></div>`).join('')}</div><div class="row" style="justify-content:center"><button class="btn" onclick="start('${S.plan.length>5?'mock':S.plan[0]}')">Again</button><button class="btn g" onclick="home()">Home</button></div></div>`;
+}
+home();
+</script></body></html>
